@@ -1,0 +1,153 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ========================================
+   GYMOS — PREMIUM DARK DESIGN SYSTEM
+======================================== */
+
+:root {
+  --accent: 57 255 110;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.3);
+    color: #ffffff;
+  }
+
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.7);
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    @apply outline-none ring-2 ring-accent/60;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #101214;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #343b40;
+    border-radius: 8px;
+    border: 2px solid #101214;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #505a60;
+  }
+}
+
+/* ========================================
+   SHARED COMPONENT STYLES
+======================================== */
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface shadow-card;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-muted/70
+      transition-colors duration-200 focus:border-accent/60 disabled:cursor-not-allowed disabled:opacity-60;
+    min-height: 42px;
+  }
+
+  .input[aria-invalid='true'] {
+    @apply border-bad/70;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
+      transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+    min-height: 40px;
+  }
+
+  .th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted;
+  }
+
+  .td {
+    @apply px-4 py-3 text-sm;
+  }
+}
+
+/* ========================================
+   MOBILE REFINEMENTS
+======================================== */
+
+@media (max-width: 640px) {
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  .input {
+    min-height: 44px;
+  }
+
+  .btn {
+    min-height: 42px;
+  }
+}
+
+/* ========================================
+   ACCESSIBILITY
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
