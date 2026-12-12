@@ -5,7 +5,9 @@ import { rupeesToPaise } from './money'
 const phone = z.string().trim().min(1, 'Phone number is required')
   .transform(normalizePhone).refine((v) => /^\+?[0-9]{7,15}$/.test(v), 'Enter a valid phone number (7–15 digits)')
 const optionalPhone = z.string().trim().transform(normalizePhone).refine((v) => v === '' || /^\+?[0-9]{7,15}$/.test(v), 'Enter a valid phone number')
-const optionalEmail = z.string().trim().refine((v) => v === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), 'Enter a valid email')
+const optionalEmail = z.string().trim()
+  .max(254, 'Email must not exceed 254 characters')
+  .refine((v) => v === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), 'Enter a valid email')
 const amount = (label, { allowZero = false } = {}) => z.string().trim().min(1, `${label} is required`)
   .refine((v) => rupeesToPaise(v) !== null, 'Enter a valid amount, e.g. 1500 or 1500.50')
   .refine((v) => { const p = rupeesToPaise(v); return p !== null && (allowZero ? p >= 0 : p > 0) }, allowZero ? 'Cannot be negative' : 'Must be more than zero')
@@ -82,6 +84,7 @@ export const gymProfileSchema = z.object({
   whatsapp_number: optionalPhone,
   upi_id: z.string().trim().max(80).refine((v) => v === '' || /^[\w.\-]{2,}@[A-Za-z]{2,}$/.test(v), 'Enter a valid UPI ID, e.g. gym@okhdfc'),
   support_contact: z.string().trim().max(120),
+  privacy_contact: z.string().trim().max(120),
   map_embed_url: z.string().trim().max(1200),
   primary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #39ff6e'),
 })

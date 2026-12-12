@@ -53,6 +53,217 @@ do $$ begin
   perform tests.throws($q$ insert into public.enquiries (gym_id, name, phone) values (tests.uid('gymA'), 'Direct', '9000000000') $q$, 'permission denied', 'enquiries cannot be inserted directly');
 end $$;
 
+-- ---------------------- hardened enquiry validation ------------------
+
+select tests.as_anon() \g /dev/null
+do $$ begin
+
+  -- Invalid input must be rejected.
+  perform tests.throws($q$
+    select public.submit_enquiry('ironpulse', 'X', '9700000001')
+  $q$, 'invalid_input', 'enquiry rejects names below 2 characters');
+
+  perform tests.throws($q$
+    select public.submit_enquiry('ironpulse', repeat('X', 101), '9700000002')
+  $q$, 'invalid_input', 'enquiry rejects names above 100 characters');
+
+  perform tests.throws($q$
+    select public.submit_enquiry(
+      'ironpulse', 'Invalid Email', '9700000003', 'invalid-email'
+    )
+  $q$, 'invalid_input', 'enquiry rejects invalid email format');
+
+  perform tests.throws($q$
+    select public.submit_enquiry(
+      'ironpulse', 'Long Email', '9700000004',
+      repeat('a', 243) || '@example.com'
+    )
+  $q$, 'invalid_input', 'enquiry rejects email above 254 characters');
+
+  perform tests.throws($q$
+    select public.submit_enquiry(
+      'ironpulse', 'Long Message', '9700000005',
+      null, repeat('x', 1001)
+    )
+  $q$, 'invalid_input', 'enquiry rejects messages above 1000 characters');
+
+  -- Valid boundary values.
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', repeat('N', 100), '9700000006'
+    ),
+    'enquiry accepts exactly 100 name characters'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Maximum Email', '9700000007',
+      repeat('a', 242) || '@example.com'
+    ),
+    'enquiry accepts exactly 254 email characters'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Empty Email', '9700000008', '   '
+    ),
+    'enquiry accepts an empty optional email'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Formatted Phone', '+91 (97000).00009'
+    ),
+    'enquiry accepts formatted phone numbers'
+  );
+
+  -- Membership plan restrictions.
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Public Plan Lead', '9700000010',
+      null, null, tests.uid('planMonth')
+    ),
+    'enquiry accepts an active public plan'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Hidden Plan Lead', '9700000011',
+      null, null, tests.uid('planQuarter')
+    ),
+    'enquiry preserves lead when plan is hidden'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Inactive Plan Lead', '9700000012',
+      null, null, tests.uid('planRetired')
+    ),
+    'enquiry preserves lead when plan is inactive'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Cross Gym Plan Lead', '9700000013',
+      null, null, tests.uid('planB')
+    ),
+    'enquiry preserves lead with cross-gym plan input'
+  );
+
+  perform tests.ok(
+    public.submit_enquiry(
+      'ironpulse', 'Unknown Plan Lead', '9700000014',
+      null, null, gen_random_uuid()
+    ),
+    'enquiry preserves lead when plan does not exist'
+  );
+
+end $$;
+
+-- Verify actual stored values.
+select tests.as_admin() \g /dev/null
+do $$ begin
+
+  perform tests.ok(
+    not exists (
+      select 1 from public.enquiries
+      where phone in (
+        '9700000001', '9700000002', '9700000003',
+        '9700000004', '9700000005'
+      )
+    ),
+    'rejected enquiries are not stored'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000006'
+        and char_length(name) = 100
+    ),
+    'maximum length name is stored correctly'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000007'
+        and char_length(email) = 254
+    ),
+    'maximum length email is stored correctly'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000008'
+        and email is null
+    ),
+    'empty email is stored as null'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where name = 'Formatted Phone'
+        and phone = '+919700000009'
+    ),
+    'formatted phone is normalized before storage'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000010'
+        and gym_id = tests.uid('gymA')
+        and interested_plan_id = tests.uid('planMonth')
+    ),
+    'active public plan is associated correctly'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000011'
+        and gym_id = tests.uid('gymA')
+        and interested_plan_id is null
+    ),
+    'hidden plan is not associated'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000012'
+        and gym_id = tests.uid('gymA')
+        and interested_plan_id is null
+    ),
+    'inactive plan is not associated'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000013'
+        and gym_id = tests.uid('gymA')
+        and interested_plan_id is null
+    ),
+    'cross-gym plan is not associated'
+  );
+
+  perform tests.ok(
+    exists (
+      select 1 from public.enquiries
+      where phone = '9700000014'
+        and gym_id = tests.uid('gymA')
+        and interested_plan_id is null
+    ),
+    'nonexistent plan is not associated'
+  );
+
+end $$;
+
+
 -- ---------------------- team rules ------------------------------------
 select tests.as_user('ownerA') \g /dev/null
 do $$ begin
@@ -75,6 +286,98 @@ end $$;
 select tests.as_admin() \g /dev/null
 do $$ begin
   perform tests.throws($q$ update public.gym_users set active = false where gym_id = tests.uid('gymB') and role = 'owner' $q$, 'last_owner', 'the last owner of a gym cannot be deactivated');
+end $$;
+
+-- ---------------------- privacy contact -------------------------------
+
+select tests.as_user('ownerA') \g /dev/null
+do $$ begin
+  perform tests.ok(
+    tests.affected($q$
+      update public.gym_settings
+      set support_contact = 'Internal staff support',
+          privacy_contact = 'privacy@ironpulse.example'
+      where gym_id = tests.uid('gymA')
+    $q$) = 1,
+    'owner can configure public privacy contact'
+  );
+
+  perform tests.throws($q$
+    update public.gym_settings
+    set privacy_contact = repeat('x', 121)
+    where gym_id = tests.uid('gymA')
+  $q$, 'gym_settings_privacy_contact_length',
+    'privacy contact exceeding 120 characters is rejected');
+
+  perform tests.ok(
+    tests.affected($q$
+      update public.gym_settings
+      set privacy_contact = 'Unauthorized change'
+      where gym_id = tests.uid('gymB')
+    $q$) = 0,
+    'owner cannot change another gym privacy contact'
+  );
+end $$;
+
+select tests.as_user('staffA') \g /dev/null
+do $$ begin
+  perform tests.ok(
+    tests.affected($q$
+      update public.gym_settings
+      set privacy_contact = 'Unauthorized staff change'
+      where gym_id = tests.uid('gymA')
+    $q$) = 0,
+    'staff cannot modify public privacy contact'
+  );
+end $$;
+
+select tests.as_anon() \g /dev/null
+do $$
+declare r jsonb := public.get_public_site('ironpulse');
+begin
+  perform tests.ok(
+    not (r->'settings' ? 'support_contact'),
+    'internal support contact is absent from public response'
+  );
+
+  perform tests.ok(
+    r->'settings'->>'privacy_contact' = 'privacy@ironpulse.example',
+    'public site returns the configured privacy contact'
+  );
+
+  perform tests.throws($q$
+    update public.gym_settings
+    set privacy_contact = 'Anonymous change'
+  $q$, 'permission denied',
+    'anonymous visitors cannot modify privacy contact');
+
+  perform tests.ok(
+    public.get_public_site('beastmode')->'settings'->>'privacy_contact' is null,
+    'gym A privacy contact does not leak into gym B'
+  );
+end $$;
+
+select tests.as_user('ownerA') \g /dev/null
+do $$ begin
+  perform tests.ok(
+    tests.affected($q$
+      update public.gym_settings
+      set privacy_contact = null
+      where gym_id = tests.uid('gymA')
+    $q$) = 1,
+    'owner can clear optional privacy contact'
+  );
+end $$;
+
+select tests.as_anon() \g /dev/null
+do $$
+declare r jsonb := public.get_public_site('ironpulse');
+begin
+  perform tests.ok(
+    (r->'settings' ? 'privacy_contact')
+    and r->'settings'->'privacy_contact' = 'null'::jsonb,
+    'unconfigured privacy contact is returned as null'
+  );
 end $$;
 
 -- ---------------------- suspended gym ---------------------------------

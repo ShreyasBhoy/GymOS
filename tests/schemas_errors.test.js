@@ -1,11 +1,65 @@
 import { describe, it, expect } from 'vitest'
-import { memberCreateSchema, paymentSchema, enquirySchema, gstSchema, passwordSchema, planSchema } from '../src/lib/schemas'
+import { memberCreateSchema, paymentSchema, enquirySchema, gstSchema, passwordSchema, planSchema, gymProfileSchema } from '../src/lib/schemas'
 import { friendlyError, errorCode } from '../src/lib/errors'
-import { cleanMapUrl, waLink, normalizePhone } from '../src/lib/format'
+import { cleanMapUrl, waLink, normalizePhone, getPrivacyContact } from '../src/lib/format'
 
 const goodMember = { full_name: 'Aarav Shah', phone: '98765 43210', email: '', address: '', emergency_contact_name: '', emergency_contact_phone: '', joined_on: '2026-11-01', consent: true }
-
+const goodGymProfile = {
+  name: 'Iron Pulse',
+  tagline: '',
+  address: '',
+  city: '',
+  phone: '',
+  email: '',
+  whatsapp_number: '',
+  upi_id: '',
+  support_contact: '',
+  privacy_contact: '',
+  map_embed_url: '',
+  primary_color: '#39ff6e',
+}
 describe('form validation', () => {
+    it('accepts a valid privacy contact', () => {
+    const r = gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      privacy_contact: 'privacy@example.com',
+    })
+    expect(r.success).toBe(true)
+    expect(r.data.privacy_contact).toBe('privacy@example.com')
+  })
+
+  it('allows an empty privacy contact', () => {
+    const r = gymProfileSchema.safeParse(goodGymProfile)
+    expect(r.success).toBe(true)
+    expect(r.data.privacy_contact).toBe('')
+  })
+
+  it('trims whitespace from privacy contact', () => {
+    const r = gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      privacy_contact: '  privacy@example.com  ',
+    })
+    expect(r.success).toBe(true)
+    expect(r.data.privacy_contact).toBe('privacy@example.com')
+  })
+
+  it('accepts a privacy contact of exactly 120 characters', () => {
+    expect(gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      privacy_contact: 'x'.repeat(120),
+    }).success).toBe(true)
+  })
+
+  it('rejects a privacy contact exceeding 120 characters', () => {
+    const r = gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      privacy_contact: 'x'.repeat(121),
+    })
+    expect(r.success).toBe(false)
+    expect(r.error.issues.some(
+      (issue) => issue.path[0] === 'privacy_contact'
+    )).toBe(true)
+  })
   it('accepts a valid member and cleans the phone', () => {
     const r = memberCreateSchema.safeParse(goodMember)
     expect(r.success).toBe(true)
@@ -74,4 +128,181 @@ describe('helpers', () => {
     expect(waLink('')).toBeNull()
   })
   it('normalizes phones', () => expect(normalizePhone(' +91 (98765) 43-210 ')).toBe('+919876543210'))
+})
+describe('public privacy contact', () => {
+  it('prioritizes the dedicated privacy contact', () => {
+    expect(getPrivacyContact({
+      privacy_contact: 'privacy@example.com',
+      email: 'gym@example.com',
+    })).toBe('privacy@example.com')
+  })
+
+  it('falls back to the public gym email', () => {
+    expect(getPrivacyContact({
+      privacy_contact: '',
+      email: 'gym@example.com',
+    })).toBe('gym@example.com')
+  })
+
+  it('handles whitespace correctly', () => {
+    expect(getPrivacyContact({
+      privacy_contact: '   ',
+      email: '  gym@example.com  ',
+    })).toBe('gym@example.com')
+  })
+
+  it('handles missing contact details safely', () => {
+    expect(getPrivacyContact({})).toBeNull()
+    expect(getPrivacyContact(null)).toBeNull()
+    expect(getPrivacyContact(undefined)).toBeNull()
+  })
+
+  it('never falls back to internal support contact', () => {
+    expect(getPrivacyContact({
+      privacy_contact: null,
+      email: null,
+      support_contact: 'Internal staff support',
+    })).toBeNull()
+  })
+})
+describe('hardened enquiry validation', () => {
+  const goodEnquiry = {
+    name: 'Ravi Kumar',
+    phone: '9876543210',
+    email: '',
+    message: '',
+  }
+
+  const maxEmail = 'a'.repeat(242) + '@example.com'
+  const longEmail = 'a'.repeat(243) + '@example.com'
+
+  it('accepts a name of exactly 100 characters', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      name: 'N'.repeat(100),
+    }).success).toBe(true)
+  })
+
+  it('rejects a name below 2 characters', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      name: 'X',
+    }).success).toBe(false)
+  })
+
+  it('rejects a name exceeding 100 characters', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      name: 'N'.repeat(101),
+    }).success).toBe(false)
+  })
+
+  it('rejects an invalid email address', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      email: 'invalid-email',
+    }).success).toBe(false)
+  })
+
+  it('accepts an email of exactly 254 characters', () => {
+    expect(maxEmail.length).toBe(254)
+
+    const r = enquirySchema.safeParse({
+      ...goodEnquiry,
+      email: maxEmail,
+    })
+
+    expect(r.success).toBe(true)
+    expect(r.data.email).toBe(maxEmail)
+  })
+
+  it('rejects an email exceeding 254 characters', () => {
+    expect(longEmail.length).toBe(255)
+
+    const r = enquirySchema.safeParse({
+      ...goodEnquiry,
+      email: longEmail,
+    })
+
+    expect(r.success).toBe(false)
+    expect(r.error.issues.some(
+      (issue) => issue.path[0] === 'email'
+    )).toBe(true)
+  })
+
+  it('accepts an empty optional email', () => {
+    const r = enquirySchema.safeParse(goodEnquiry)
+
+    expect(r.success).toBe(true)
+    expect(r.data.email).toBe('')
+  })
+
+  it('trims whitespace from email addresses', () => {
+    const r = enquirySchema.safeParse({
+      ...goodEnquiry,
+      email: '  ravi@example.com  ',
+    })
+
+    expect(r.success).toBe(true)
+    expect(r.data.email).toBe('ravi@example.com')
+  })
+
+  it('normalizes formatted enquiry phone numbers', () => {
+    const r = enquirySchema.safeParse({
+      ...goodEnquiry,
+      phone: '+91 (97000).00009',
+    })
+
+    expect(r.success).toBe(true)
+    expect(r.data.phone).toBe('+919700000009')
+  })
+
+  it('accepts a message of exactly 1000 characters', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      message: 'x'.repeat(1000),
+    }).success).toBe(true)
+  })
+
+  it('rejects a message exceeding 1000 characters', () => {
+    expect(enquirySchema.safeParse({
+      ...goodEnquiry,
+      message: 'x'.repeat(1001),
+    }).success).toBe(false)
+  })
+
+  it('applies the email length limit to member forms', () => {
+    expect(memberCreateSchema.safeParse({
+      ...goodMember,
+      email: maxEmail,
+    }).success).toBe(true)
+
+    const r = memberCreateSchema.safeParse({
+      ...goodMember,
+      email: longEmail,
+    })
+
+    expect(r.success).toBe(false)
+    expect(r.error.issues.some(
+      (issue) => issue.path[0] === 'email'
+    )).toBe(true)
+  })
+
+  it('applies the email length limit to gym profile forms', () => {
+    expect(gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      email: maxEmail,
+    }).success).toBe(true)
+
+    const r = gymProfileSchema.safeParse({
+      ...goodGymProfile,
+      email: longEmail,
+    })
+
+    expect(r.success).toBe(false)
+    expect(r.error.issues.some(
+      (issue) => issue.path[0] === 'email'
+    )).toBe(true)
+    
+  })
 })

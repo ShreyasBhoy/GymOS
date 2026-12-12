@@ -17,7 +17,7 @@ export default function GymProfile() {
   const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting, isDirty } } = useForm({ resolver: zodResolver(gymProfileSchema) })
   useEffect(() => reset({
     name: gym.name, tagline: settings.tagline || '', address: settings.address || '', city: settings.city || '', phone: settings.phone || '', email: settings.email || '',
-    whatsapp_number: settings.whatsapp_number || '', upi_id: settings.upi_id || '', support_contact: settings.support_contact || '', map_embed_url: settings.map_embed_url || '', primary_color: settings.primary_color,
+    whatsapp_number: settings.whatsapp_number || '', upi_id: settings.upi_id || '', support_contact: settings.support_contact || '', privacy_contact: settings.privacy_contact || '', map_embed_url: settings.map_embed_url || '', primary_color: settings.primary_color,
   }), [gym, settings, reset])
 
   const mapRaw = watch('map_embed_url'); const color = watch('primary_color')
@@ -70,6 +70,13 @@ export default function GymProfile() {
           <Field label="City" error={errors.city?.message}>{(p) => <Input {...p} {...register('city')} />}</Field>
           <Field label="Phone" error={errors.phone?.message}>{(p) => <Input {...p} type="tel" {...register('phone')} />}</Field>
           <Field label="Email" error={errors.email?.message}>{(p) => <Input {...p} type="email" {...register('email')} />}</Field>
+          <Field
+            label="Privacy contact"
+            error={errors.privacy_contact?.message}
+            hint="Public contact for privacy questions and personal data requests. Leave blank to use your gym email."
+          >
+            {(p) => <Input {...p} placeholder="privacy@example.com" {...register('privacy_contact')} />}
+          </Field>
           <Field label="WhatsApp number" error={errors.whatsapp_number?.message} hint="With country code if not India, e.g. +4477…">{(p) => <Input {...p} type="tel" {...register('whatsapp_number')} />}</Field>
           <Field label="Google Maps embed" error={errors.map_embed_url?.message} className="sm:col-span-2" hint="Google Maps → Share → Embed a map → copy the HTML and paste it here.">{(p) => <Textarea {...p} rows={2} {...register('map_embed_url')} />}</Field>
           {mapRaw && cleanMapUrl(mapRaw) && <iframe title="Map preview" src={cleanMapUrl(mapRaw)} className="h-48 w-full rounded-xl border border-line sm:col-span-2" loading="lazy" />}

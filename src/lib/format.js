@@ -44,3 +44,9 @@ export function onAccent(hex) {
   const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
   return lum > 0.55 ? '#06110a' : '#ffffff'
 }
+/** Public privacy contact, falling back only to the public gym email. */
+export function getPrivacyContact(settings) {
+  return settings?.privacy_contact?.trim()
+    || settings?.email?.trim()
+    || null
+}
